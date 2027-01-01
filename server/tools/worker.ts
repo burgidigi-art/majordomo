@@ -47,6 +47,14 @@ async function resolveForWrite(cwd: string, p: string): Promise<string> {
 
 // ---------- shell ----------
 
+/** Keys the server may have been started with. An agent's commands have no business with them. */
+const SECRET_ENV = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'MODEL_API_KEY', 'META_API_KEY', 'OPENROUTER_API_KEY', 'TELEGRAM_BOT_TOKEN', 'MAJORDOMO_TOKEN'];
+function commandEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const name of SECRET_ENV) delete env[name];
+  return env;
+}
+
 export async function runShell(
   command: string,
   opts: { cwd: string; timeoutMs: number; signal: AbortSignal; sandbox?: SandboxPolicy },
@@ -58,7 +66,7 @@ export async function runShell(
       cwd: opts.cwd,
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, TERM: 'dumb', NO_COLOR: '1', CI: '1' },
+      env: { ...commandEnv(), TERM: 'dumb', NO_COLOR: '1', CI: '1' },
     });
     const chunks: string[] = [];
     let size = 0;

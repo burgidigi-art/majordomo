@@ -91,6 +91,7 @@ export function plan({ root = ROOT, env = process.env, home = os.homedir(), exec
     // The address the server prints and the one the dashboard has always been opened at.
     url: `http://localhost:${port}`,
     health: `http://127.0.0.1:${port}/api/health`,
+    key: path.join(dataDir, 'access-key'),
     plist: path.join(home, 'Library', 'LaunchAgents', `${LABEL}.plist`),
     log: path.join(dataDir, 'logs', 'server.log'),
     appDirs,
@@ -182,6 +183,7 @@ HEALTH=${sh(p.health)}
 LABEL=${sh(LABEL)}
 PLIST=${sh(p.plist)}
 LOG=${sh(p.log)}
+KEYFILE=${sh(p.key)}
 FOLDER=${sh(p.root)}
 WAIT="\${MAJORDOMO_APP_WAIT:-90}"
 DOMAIN="gui/$(id -u)"
@@ -262,6 +264,16 @@ $why
 The last lines of its log ($LOG):
 \${recent:-(the log is empty)}"
   exit 1
+fi
+
+# The dashboard only opens up to a browser holding the key. Ask for a one-time code to open it with. The
+# key goes to curl on its input, not its command line, where other programs could read it.
+if [ -r "$KEYFILE" ]; then
+  code="$(printf 'header = "X-Dojo-Key: %s"\\n' "$(cat "$KEYFILE")" | curl -fsS -m 5 -X POST -K - "$URL/api/session/code" 2>/dev/null)"
+  case "$code" in
+    '' | *[!A-Za-z0-9_-]*) ;;
+    *) URL="$URL/#code=$code" ;;
+  esac
 fi
 
 for browser in ${APP_WINDOW_BROWSERS.map(sh).join(' ')}; do

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Host, ToolCtx } from '../tools/tool.ts';
-import { tempHome } from './helpers.ts';
+import { dashboard, tempHome } from './helpers.ts';
 
 // Browser sign-in for plugins: discovery, app registration, the sign-in itself, renewal and sign-out,
 // against a stand-in for a hosted plugin and its sign-in service.
@@ -110,7 +110,7 @@ before(async () => {
   svc.base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   plugins = await import('../plugins.ts');
   auth = await import('../plugin-auth.ts');
-  app = (await import('../http.ts')).app;
+  app = await dashboard();
   plugins.addOwnServer({ name: 'Docs', url: `${svc.base}/mcp` });
   id = plugins.pluginList(true).find((p) => p.name === 'Docs')!.id;
 });

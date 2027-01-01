@@ -21,7 +21,7 @@ import { approvals, DATA_DIR, events, kvGet, kvSet, memory, messages, nextId, pr
 import type { Usage } from './llm/types.ts';
 import { DEMO, getSettings, resolveCrew, runtimeDef, runtimeStatus } from './settings.ts';
 import { cleared, clearedCrew, clearedNames, crewOf, isPrivate, managerHoldsMail, setManagerHoldsMail, taskCleared, watched, workerToken } from './privacy.ts';
-import { checkSandbox, policyFor, sandboxOn } from './sandbox.ts';
+import { checkSandbox, holdsDataDir, HOLDS_DATA, policyFor, sandboxOn } from './sandbox.ts';
 import { pmTools, projectSummary, type Orch } from './tools/pm.ts';
 import { clip, ToolError, type Host, type Tool } from './tools/tool.ts';
 import { workerTools } from './tools/worker.ts';
@@ -580,6 +580,7 @@ export const orch: Orch & {
       workspace = path.resolve(workspacePath.replace(/^~(?=$|\/)/, os.homedir()));
       const stat = fs.existsSync(workspace) ? fs.statSync(workspace) : null;
       if (stat && !stat.isDirectory()) throw new ToolError(`${workspace} is a file, not a folder.`);
+      if (sandboxOn() && holdsDataDir(workspace)) throw new ToolError(HOLDS_DATA);
     } else {
       workspace = path.join(getSettings().workspaceRoot, `${slug(name)}-${id.toLowerCase()}`);
     }
@@ -691,6 +692,10 @@ export const orch: Orch & {
   messageTask(id, text, from) {
     const t = tasks.get(id);
     if (!t) throw new ToolError(`No task ${id}.`);
+    // Checked on every message, whoever sends it: a finished agent wakes up with its whole conversation.
+    if (isPrivate(t, projects.get(t.projectId)) && !taskCleared(t)) {
+      throw new ToolError(`This is private work and ${t.crewName} is not cleared for it, so no message can go to them. Use: ${clearedNames()}.`);
+    }
     if (from === 'manager' && managerHoldsMail() && !taskCleared(t)) {
       throw new ToolError(
         `You have opened the user’s email or calendar in this turn, and ${t.crewName} is not cleared for private work, so no message can go to them right now. ` +

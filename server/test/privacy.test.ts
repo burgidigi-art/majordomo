@@ -4,7 +4,7 @@ import { before, test } from 'node:test';
 import Database from 'better-sqlite3';
 import { crewCleared } from '../../shared/privacy.ts';
 import type { CrewProfile, RuntimeId, Settings } from '../../shared/types.ts';
-import { tempHome, until } from './helpers.ts';
+import { dashboard, tempHome, until } from './helpers.ts';
 
 process.env.MAJORDOMO_DEMO = '1';
 process.env.MAJORDOMO_DEMO_SPEED = '60';
@@ -66,7 +66,7 @@ before(async () => {
   orch = await import('../orchestrator.ts');
   privacy = await import('../privacy.ts');
   pm = await import('../tools/pm.ts');
-  app = (await import('../http.ts')).app;
+  app = await dashboard();
   base = settings.getSettings();
   crew();
 });
@@ -145,6 +145,17 @@ test('making a project private stops work that is with crew who are not cleared'
   assert.match(db.tasks.get(theirs!.id)!.error, /private work and Flash is not cleared/);
   assert.equal(db.events.list(theirs!.id).some((e) => e.type === 'user'), false, 'nothing was sent to the model');
   await until(() => db.tasks.get(mine!.id)!.status === 'done');
+});
+
+test('a finished agent who is not cleared cannot be told more once the project is private', async () => {
+  crew({}, [{ id: 'temp', name: 'Temp', strengths: '', runtime: 'demo', model: 'demo-1', trusted: false }]);
+  const p = await orch.orch.createProject({ name: 'House sale', goal: '' });
+  const [t] = orch.orch.createTasks(p.id, [{ title: 'Compare agents', brief: 'x', crew: 'temp' }]);
+  await until(() => db.tasks.get(t!.id)!.status === 'done' && !orch.runner.isBusy(t!.id));
+  orch.orch.updateProject(p.id, { private: true });
+  for (const from of ['manager', 'user'] as const) assert.throws(() => orch.orch.messageTask(t!.id, 'OUR-BOTTOM-PRICE', from), /private work and Temp is not cleared/);
+  assert.ok(!JSON.stringify(db.messages.load(t!.id)).includes('OUR-BOTTOM-PRICE'));
+  crew();
 });
 
 test('clearance is checked again at the moment a task starts', async () => {

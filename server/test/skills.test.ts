@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { before, beforeEach, test } from 'node:test';
-import { tempHome } from './helpers.ts';
+import { dashboard, tempHome } from './helpers.ts';
 
 // Skills: found where Claude Code, Hermes and others keep them, added from repositories, switched on
 // and off, and offered to every agent.
@@ -41,7 +41,7 @@ const gitCalls: string[][] = [];
 before(async () => {
   skills = await import('../skills.ts');
   cli = await import('../agents/cli.ts');
-  app = (await import('../http.ts')).app;
+  app = await dashboard();
   skills._setGit(async (args, cwd) => {
     gitCalls.push(cwd ? [...args, `@${path.basename(cwd)}`] : args);
     if (args[0] === 'clone') {

@@ -1,3 +1,4 @@
+import { keyHeader } from '../session.ts';
 import { LoaderCircle, Mic as MicIcon, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { clock, joinDictation, pickEngine, punctuate, recordingType, speechError } from '../dictation.ts';
@@ -132,7 +133,7 @@ export function Mic({ value, onChange, focus }: { value: string; onChange: (text
       const blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' });
       setPhase('transcribing');
       try {
-        const res = await fetch('/api/transcribe', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
+        const res = await fetch('/api/transcribe', { method: 'POST', headers: { ...keyHeader(), 'Content-Type': blob.type }, body: blob });
         const json = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
         if (!res.ok) throw new Error(json.error ?? `Transcription failed (${res.status})`);
         if (json.text?.trim()) put(json.text);

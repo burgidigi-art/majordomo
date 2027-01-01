@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { tempHome, until } from './helpers.ts';
+import { dashboard, tempHome, until } from './helpers.ts';
 
 process.env.MAJORDOMO_DEMO = '1';
 process.env.MAJORDOMO_DEMO_SPEED = '60';
@@ -185,7 +185,7 @@ before(async () => {
 
   db = await import('../db.ts');
   orch = await import('../orchestrator.ts');
-  app = (await import('../http.ts')).app;
+  app = await dashboard();
   lib = await import('../gateways/telegram.ts');
   telegram = lib.telegram;
   orch.orch.boot();

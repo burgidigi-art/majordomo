@@ -1,4 +1,5 @@
 import { serve } from '@hono/node-server';
+import { issueCode } from './access.ts';
 import { DATA_DIR } from './db.ts';
 import { setRedirectBase } from './google.ts';
 import { setPluginRedirectBase } from './plugin-auth.ts';
@@ -41,6 +42,11 @@ const server = serve({ fetch: app.fetch, port, hostname }, () => {
   if (!process.env.MAJORDOMO_NO_TRENDING) scheduleTrending();
   const s = getSettings();
   console.log(`\n  00Dojo is running  →  http://localhost:${port}`);
+  // For someone at a Terminal. The Mac app gets its own code when its icon is clicked.
+  if (process.stdout.isTTY) {
+    console.log(`  Open it with this link:  http://localhost:${port}/#code=${issueCode()}`);
+    console.log('  (It works once, for ten minutes. `npm run open` opens the dashboard at any time.)');
+  }
   console.log(`  Data: ${DATA_DIR}`);
   console.log(`  PM runs on: ${s.pm.runtime}${s.pm.model ? ` (${s.pm.model})` : ''}${DEMO ? '  [demo mode]' : ''}\n`);
 });

@@ -151,7 +151,11 @@ const claude: Driver = {
           majordomo: { type: 'http', url: turn.mcp.url, headers: { Authorization: `Bearer ${turn.mcp.token}` } },
         },
       };
-      args.push('--mcp-config', JSON.stringify(config));
+      // In a file only the user can read, not on the command line, where other programs could see the token.
+      const file = path.join(DATA_DIR, 'mcp', `${turn.agentId.replace(/[^\w.-]/g, '_')}.json`);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(config), { mode: 0o600 });
+      args.push('--mcp-config', file);
       // Only the harness's servers: plugins the user set up for Claude Code reach a worker through
       // 00Dojo's plugin tools, where they are switched on and off and their actions approved.
       args.push('--strict-mcp-config');

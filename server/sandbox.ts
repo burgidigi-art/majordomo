@@ -109,8 +109,14 @@ export function toolchainDirs(env: NodeJS.ProcessEnv = process.env, home = os.ho
   return [...found].filter((dir) => fs.existsSync(dir) && !NEVER.has(path.relative(base, dir)));
 }
 
+/** True for a folder that has 00Dojo's own data inside it, such as the home folder itself. */
+export const holdsDataDir = (dir: string): boolean => within(real(dir), real(DATA_DIR));
+export const HOLDS_DATA =
+  'That folder contains 00Dojo’s own data and saved keys, so an agent given all of it could not be sandboxed. Choose a folder inside it instead.';
+
 /** The rules for one project's agents. */
 export function policyFor(project: { id: string; workspace: string }, skillDirs: string[] = []): SandboxPolicy {
+  if (holdsDataDir(project.workspace)) throw new SandboxError(HOLDS_DATA);
   const workspace = real(project.workspace);
   const root = homeRoot();
   const tmp = path.join(real(os.tmpdir()), '00dojo', project.id.replace(/[^\w.-]/g, '_'));
@@ -125,7 +131,8 @@ export function policyFor(project: { id: string; workspace: string }, skillDirs:
     tmp,
     skills: skillDirs.filter((dir) => fs.existsSync(dir)).map(real),
     toolchains: toolchainDirs().map(real),
-    denied: [...new Set([root, ...elsewhere])],
+    // The scratch folders sit side by side; each project sees only its own.
+    denied: [...new Set([root, path.dirname(tmp), ...elsewhere])],
   };
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { clock, joinDictation, pickEngine, punctuate, recordingType, speechError } from '../../web/src/dictation.ts';
-import { tempHome } from './helpers.ts';
+import { dashboard, tempHome } from './helpers.ts';
 
 // Dictation in the dashboard: the browser records, the voice-note transcriber writes it down.
 
@@ -13,7 +13,7 @@ let uploadedAudio: typeof import('../gateways/transcribe.ts')['uploadedAudio'];
 const local = { host: 'localhost:4317', origin: 'http://localhost:4317' };
 
 before(async () => {
-  app = (await import('../http.ts')).app;
+  app = await dashboard();
   uploadedAudio = (await import('../gateways/transcribe.ts')).uploadedAudio;
 });
 

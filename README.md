@@ -33,7 +33,10 @@ npm start
 `npm start` builds the dashboard the first time, and again whenever its source has changed, so after updating
 (`git pull`, then `npm install`) the same command picks up the new version.
 
-Open <http://localhost:4317>. With no account connected you land on the **demo crew** — simulated agents driving the
+Open the link it prints. The link signs your browser in and works once; after that, <http://localhost:4317> is enough in
+that browser. To open the dashboard in another browser, or if it says it is not signed in, run `npm run open`.
+
+With no account connected you land on the **demo crew** — simulated agents driving the
 real harness — so you can look around first. Then go to **Settings → Accounts**, connect one, and press
 **Use for manager & crew**.
 
@@ -399,6 +402,7 @@ An agent **can**:
 
 It **cannot**:
 
+- use 00Dojo's own controls: the local server answers only to a key that the sandbox keeps from it (see [Safety](#safety));
 - read anything else in your home folder: your documents, other projects, 00Dojo's own data and saved keys, SSH and
   cloud credentials, browser profiles;
 - write anywhere outside its workspace and scratch folder.
@@ -436,6 +440,11 @@ Agents run commands on your computer. Know what the guard rails are and are not:
   **Settings → Shell commands → Ask me before each command** to approve each one.
 - That approval prompt covers agents on API keys. CLI agents cannot ask through the dashboard, so in "ask" mode they
   are limited to reading and editing files. Codex additionally runs in its own workspace sandbox by default.
+- **The local server needs a key, even from this computer.** Agents' commands can reach it, so without one they could ask
+  it for files the sandbox closes to them. The key is in `~/.majordomo/access-key`. The Mac app and `npm run open` sign
+  your browser in with a one-time link; the key is then kept in that browser. Codex and Gemini CLI agents are not held
+  by 00Dojo's sandbox and may be able to read the key file, so do not use them where this matters. To change the key,
+  delete the file and restart 00Dojo.
 - The server listens on `127.0.0.1` only and refuses requests from other sites or hostnames. To reach it from another
   device, set `MAJORDOMO_HOST` **and** `MAJORDOMO_TOKEN`; it will not start on a network address without a token.
 - The Telegram bot only obeys chats you linked with the pairing code. Whoever holds your unlocked phone can direct
@@ -480,6 +489,7 @@ server/
   tools/google.ts     the email and calendar tools the manager and agents get
   mcp.ts              serves the manager's tools to a CLI-hosted manager over MCP
   limits.ts           plan usage as reported by the subscription CLIs (feeds the usage orbs)
+  access.ts           the key the dashboard needs, and the one-time codes that hand it over
   http.ts             REST + server-sent events + the built dashboard
 web/src/              React dashboard (components/Dashboard.tsx and Flow.tsx are the home screen)
 shared/types.ts       types shared by both

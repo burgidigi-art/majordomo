@@ -1,5 +1,6 @@
 // One turn of listening for hands-free voice mode: start, notice when the speaker has finished, and
 // return what they said. Uses the same two engines as the dictation button.
+import { keyHeader } from './session.ts';
 import { punctuate, recordingType, speechError, type DictationEngine } from './dictation.ts';
 import { TurnDetector } from './voice.ts';
 
@@ -125,7 +126,7 @@ function viaRecording(onPhase?: (p: 'transcribing') => void): Turn {
 
     onPhase?.('transcribing');
     const blob = new Blob(chunks, { type: recorder.mimeType || type || 'audio/webm' });
-    const res = await fetch('/api/transcribe', { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
+    const res = await fetch('/api/transcribe', { method: 'POST', headers: { ...keyHeader(), 'Content-Type': blob.type }, body: blob });
     const json = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
     if (!res.ok) throw new Error(json.error ?? `Transcription failed (${res.status})`);
     return (json.text ?? '').trim();

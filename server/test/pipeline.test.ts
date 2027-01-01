@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { before, test } from 'node:test';
-import { tempHome, until } from './helpers.ts';
+import { dashboard, tempHome, until } from './helpers.ts';
 
 process.env.MAJORDOMO_DEMO = '1';
 process.env.MAJORDOMO_DEMO_SPEED = '60';
@@ -15,7 +15,7 @@ let app: typeof import('../http.ts')['app'];
 before(async () => {
   db = await import('../db.ts');
   orch = await import('../orchestrator.ts');
-  app = (await import('../http.ts')).app;
+  app = await dashboard();
   orch.orch.boot();
 });
 

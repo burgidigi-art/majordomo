@@ -1,3 +1,4 @@
+import { LOCKED } from './session.ts';
 import {
   Activity as ActivityIcon,
   Brain,
@@ -63,7 +64,15 @@ function Opening() {
   return (
     <div style={{ display: 'grid', placeItems: 'center', height: '100dvh', padding: 16 }}>
       <div style={{ maxWidth: 520, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center' }}>
-        {error ? (
+        {error === LOCKED ? (
+          <>
+            <b>Open 00Dojo from its icon.</b>
+            <span className="faint">
+              This browser is not signed in. On a Mac, click 00Dojo in Applications or the Dock. Otherwise, in Terminal, in its folder (usually
+              ~/majordomo), run <span className="mono">npm run open</span>. You only need to do this once for each browser.
+            </span>
+          </>
+        ) : error ? (
           <>
             <b>00Dojo could not load.</b>
             <span className="faint mono" style={{ fontSize: 12.5, overflowWrap: 'anywhere' }}>

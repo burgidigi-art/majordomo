@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, beforeEach, test } from 'node:test';
-import { tempHome } from './helpers.ts';
+import { dashboard, tempHome } from './helpers.ts';
 
 // Finding skill collections on GitHub from Settings.
 
@@ -23,7 +23,7 @@ const item = (name: string, stars: number, topics: string[] = [], description = 
 
 before(async () => {
   skills = await import('../skills.ts');
-  app = (await import('../http.ts')).app;
+  app = await dashboard();
 });
 
 beforeEach(() => {

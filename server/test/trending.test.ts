@@ -4,7 +4,7 @@ import path from 'node:path';
 import { before, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { StreamMessage } from '../../shared/types.ts';
-import { tempHome } from './helpers.ts';
+import { dashboard, tempHome } from './helpers.ts';
 
 // "What's hot in the streets": GitHub's trending top 10, with a fallback, refreshed on a schedule.
 
@@ -21,7 +21,7 @@ let respond: (url: string) => Response;
 before(async () => {
   trending = await import('../trending.ts');
   bus = await import('../bus.ts');
-  app = (await import('../http.ts')).app;
+  app = await dashboard();
 });
 
 beforeEach(() => {

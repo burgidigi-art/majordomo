@@ -1,3 +1,4 @@
+import { withKey } from './session.ts';
 import { create } from 'zustand';
 import type { AgentEvent, AppState, StreamMessage } from '../../shared/types.ts';
 import { api } from './api.ts';
@@ -171,7 +172,7 @@ export function connect(): void {
   const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
 
   const openStream = (relay: (r: Relay) => void) => {
-    const source = new EventSource('/api/stream');
+    const source = new EventSource(withKey('/api/stream'));
     source.onmessage = (ev) => {
       let msg: StreamMessage;
       try {

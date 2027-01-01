@@ -1,5 +1,6 @@
 // Reading text aloud in the dashboard. One speaker for the whole page: a queue of things to say,
 // played through OpenAI's voices when a key is saved and the computer's own voices otherwise.
+import { keyHeader } from './session.ts';
 import { useSyncExternalStore } from 'react';
 import { chunks, pickVoice } from './voice.ts';
 
@@ -112,7 +113,7 @@ function sayWithBrowser(text: string): { finished: Promise<void>; stop: () => vo
 async function fetchSpeech(text: string, signal: AbortSignal): Promise<string> {
   const res = await fetch('/api/speak', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { ...keyHeader(), 'Content-Type': 'application/json' },
     body: JSON.stringify({ text, voice: state.prefs.openaiVoice, speed: state.prefs.speed }),
     signal,
   });

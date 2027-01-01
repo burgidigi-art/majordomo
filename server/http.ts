@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CrewProfile, FileEntry, ModelOption, RuntimeId, Settings, StreamMessage, VoiceSettings } from '../shared/types.ts';
 import { checkSandbox, lastSandboxCheck, sandboxKind, sandboxOn, unavailableReason } from './sandbox.ts';
+import { issueCode, redeemCode, validKey } from './access.ts';
 import { runCliTurn } from './agents/cli.ts';
 import { emit, subscribe, sync } from './bus.ts';
 import { DATA_DIR, events, memory, projects, reminders, tasks } from './db.ts';
@@ -65,6 +66,31 @@ app.use('*', async (c, next) => {
     if (!sameSite) return c.text('Cross-site request refused.', 403);
   }
   return next();
+});
+
+/** What answers without the key. None of it reads or changes the user's work; the two callbacks check their own one-time state. */
+const OPEN_ROUTES = new Set(['GET /api/health', 'GET /api/brand.svg', 'POST /api/session', 'GET /api/google/callback', 'GET /api/plugins/oauth/callback']);
+
+// Everything else under /api needs the key (see access.ts), even from this computer.
+app.use('/api/*', async (c, next) => {
+  c.header('Referrer-Policy', 'no-referrer');
+  const { pathname } = new URL(c.req.url);
+  if (OPEN_ROUTES.has(`${c.req.method} ${pathname}`)) return next();
+  // A browser cannot add a header to its live stream or to a picture, so those may carry the key in the address.
+  const byAddress = c.req.method === 'GET' && (pathname === '/api/stream' || pathname.startsWith('/api/inbox/'));
+  if (!validKey(c.req.header('x-dojo-key') ?? (byAddress ? c.req.query('key') : undefined))) {
+    return c.json({ error: 'This browser is not signed in to 00Dojo.' }, 401);
+  }
+  return next();
+});
+
+/** A one-time code for opening the dashboard, for a program that can read the key. */
+app.post('/api/session/code', (c) => c.text(issueCode()));
+/** The dashboard trades a code for the key. */
+app.post('/api/session', async (c) => {
+  const { code } = await c.req.json<{ code?: string }>();
+  const key = redeemCode(String(code ?? ''));
+  return key ? c.json({ key }) : c.json({ error: 'That link has been used or has run out.' }, 401);
 });
 
 function cookie(header: string | undefined, name: string): string | undefined {
@@ -554,13 +580,19 @@ app.put('/api/google', async (c) => {
   return c.json(googleStatus());
 });
 
-/** Send the browser to Google to sign in. */
-app.get('/api/google/connect', (c) => c.redirect(startSignIn()));
+/** Where the dashboard was open when sign-in began. Google comes back to 127.0.0.1, where the browser holds no key. */
+let googleReturn = '';
+/** The address at Google to send the browser to. */
+app.post('/api/google/connect', (c) => {
+  const url = startSignIn();
+  googleReturn = c.req.header('origin') ?? `http://${c.req.header('host') ?? ''}`;
+  return c.json({ url });
+});
 
 /** Google sends the browser back here with a one-time code. */
 app.get('/api/google/callback', async (c) => {
   await finishSignIn({ code: c.req.query('code'), state: c.req.query('state'), error: c.req.query('error') });
-  return c.redirect('/#/settings/google');
+  return c.redirect(`${googleReturn}/#/settings/google`);
 });
 
 app.delete('/api/google', async (c) => {

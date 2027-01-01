@@ -695,7 +695,7 @@ function Google() {
   };
   // Signing in happens at Google, in this tab; Google sends the browser back here when it is done.
   const connect = () => {
-    window.location.href = '/api/google/connect';
+    void attempt(() => api.connectGoogle()).then((r) => r && window.location.assign(r.url));
   };
   const showSetup = !g.configured || editing;
 

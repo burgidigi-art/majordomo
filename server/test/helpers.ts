@@ -56,3 +56,11 @@ export async function until(check: () => boolean, ms = 30_000): Promise<void> {
     await new Promise((r) => setTimeout(r, 50));
   }
 }
+
+/** The server as the dashboard sees it: every request carries the key, as the real page's do. */
+export async function dashboard(): Promise<(typeof import('../http.ts'))['app']> {
+  const { app } = await import('../http.ts');
+  const { accessKey } = await import('../access.ts');
+  const request = (input: string, init: RequestInit = {}) => app.request(input, { ...init, headers: { 'x-dojo-key': accessKey(), ...(init.headers as Record<string, string>) } });
+  return { request } as unknown as (typeof import('../http.ts'))['app'];
+}

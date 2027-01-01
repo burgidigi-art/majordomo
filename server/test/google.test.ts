@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { tempHome, until } from './helpers.ts';
+import { dashboard, tempHome, until } from './helpers.ts';
 
 process.env.MAJORDOMO_DEMO = '1';
 process.env.MAJORDOMO_DEMO_SPEED = '60';
@@ -151,7 +151,7 @@ before(async () => {
 
   db = await import('../db.ts');
   orch = await import('../orchestrator.ts');
-  app = (await import('../http.ts')).app;
+  app = await dashboard();
   google = await import('../google.ts');
   tools = await import('../tools/google.ts');
   orch.orch.boot();
@@ -163,15 +163,14 @@ test('nothing is offered until an account is connected, and bad credentials are 
   assert.deepEqual(google.googleStatus(), { configured: false, connected: false, email: '', error: '' });
   assert.equal(tools.googleTools().length, 0);
   assert.equal((await req('/api/google', 'PUT', { clientId: 'not-a-client-id', clientSecret: 'x' })).status, 400);
-  assert.equal((await req('/api/google/connect')).status, 400, 'no sign-in without a client');
+  assert.equal((await req('/api/google/connect', 'POST')).status, 400, 'no sign-in without a client');
   assert.equal((await req('/api/google', 'PUT', { clientId: 'test-client.apps.googleusercontent.com', clientSecret: 'shh-secret' })).status, 200);
   assert.equal(google.googleStatus().configured, true);
 });
 
 test('sign-in asks only for read, draft and calendar-read access, and rejects a forged return', async () => {
-  const start = await req('/api/google/connect');
-  assert.equal(start.status, 302);
-  const to = new URL(start.headers.get('location')!);
+  const start = (await (await app.request('/api/google/connect', { method: 'POST', headers: { host: 'localhost:4317', origin: 'http://localhost:4317' } })).json()) as { url: string };
+  const to = new URL(start.url);
   assert.equal(to.origin + to.pathname, `${g.url}/o/oauth2/v2/auth`);
   assert.deepEqual(to.searchParams.get('scope')!.split(' ').sort(), [
     'https://www.googleapis.com/auth/calendar.readonly',
@@ -192,7 +191,7 @@ test('sign-in asks only for read, draft and calendar-read access, and rejects a 
   assert.equal(g.tokenRequests.length, 0, 'the code was never sent to Google');
 
   const back = await req(`/api/google/callback?code=good-code&state=${state}`);
-  assert.equal(back.headers.get('location'), '/#/settings/google');
+  assert.equal(back.headers.get('location'), 'http://localhost:4317/#/settings/google', 'back to the address that is signed in, not the one Google returns to');
   assert.deepEqual(google.googleStatus(), { configured: true, connected: true, email: 'me@example.com', error: '' });
 
   // The state value is single-use.
@@ -360,7 +359,7 @@ test('a revoked sign-in is noticed, explained, and the tools withdraw', async ()
 test('disconnecting tells Google and forgets the sign-in', async () => {
   // Reconnect first, so there is something to disconnect.
   g.revoked = false;
-  const to = new URL((await req('/api/google/connect')).headers.get('location')!);
+  const to = new URL(((await (await req('/api/google/connect', 'POST')).json()) as { url: string }).url);
   g.challenge = to.searchParams.get('code_challenge')!;
   await req(`/api/google/callback?code=good-code&state=${to.searchParams.get('state')}`);
   assert.equal(google.googleStatus().connected, true);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chunks, isStopPhrase, pickVoice, speakable, TurnDetector } from '../../web/src/voice.ts';
-import { mockApi, tempHome } from './helpers.ts';
+import { dashboard, mockApi, tempHome } from './helpers.ts';
 
 // Voice mode: replies read aloud, and noticing when the speaker has finished a turn.
 
@@ -16,7 +16,7 @@ const speakReq = (body: unknown) => app.request('/api/speak', { method: 'POST', 
 before(async () => {
   openai = await mockApi(() => ({ json: { audio: 'mp3-bytes' } }));
   process.env.OPENAI_BASE_URL = openai.url;
-  app = (await import('../http.ts')).app;
+  app = await dashboard();
 });
 after(() => openai.close());
 

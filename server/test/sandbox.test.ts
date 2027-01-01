@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { before, test } from 'node:test';
 import type { ToolCtx } from '../tools/tool.ts';
-import { until } from './helpers.ts';
+import { dashboard, until } from './helpers.ts';
 
 // This file is about the sandbox, so it is on here; everywhere else the tests switch it off.
 process.env.MAJORDOMO_SANDBOX = 'on';
@@ -31,7 +31,7 @@ before(async () => {
   sandbox = await import('../sandbox.ts');
   worker = await import('../tools/worker.ts');
   orch = await import('../orchestrator.ts');
-  app = (await import('../http.ts')).app;
+  app = await dashboard();
   cannot = sandbox.unavailableReason() ?? false;
   if (!cannot) {
     // bubblewrap can be installed and still be unable to start, for instance inside some containers.
@@ -137,6 +137,62 @@ test('a sandboxed agent’s commands work inside its project and nowhere else', 
   // Unsandboxed, the same agent would have reached all of it: this is what the sandbox is for.
   const free = { ...p.ctx, sandbox: undefined };
   assert.match(String(await tool('bash').run({ command: `cat ${p.secret}` }, free)), /KEY-commands/);
+});
+
+test('a sandboxed agent cannot get round the sandbox by asking the local server', async (t) => {
+  if (cannot) return t.skip(cannot);
+  const { serve } = await import('@hono/node-server');
+  const real = (await import('../http.ts')).app;
+  const { accessKey } = await import('../access.ts');
+  let port = 0;
+  const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
+    const s = serve({ fetch: real.fetch, port: 0, hostname: '127.0.0.1' }, (info) => ((port = info.port), resolve(s)));
+  });
+  try {
+    const secret = await orch.orch.createProject({ name: 'Sealed', goal: '', private: true });
+    fs.writeFileSync(path.join(secret.workspace, 'tax.txt'), 'SEALED-TAX');
+    const mine = await orch.orch.createProject({ name: 'Prober', goal: '' });
+    const ctx: ToolCtx = { agentId: 'T-1', cwd: mine.workspace, signal, host: { approve: async () => true } as never, sandbox: sandbox.policyFor(mine) };
+    const bash = (command: string) => tool('bash').run({ command }, ctx).then(String);
+    const at = `http://127.0.0.1:${port}`;
+    const json = "-H 'content-type: application/json'";
+
+    assert.match(await bash(`curl -s ${at}/api/health`), /majordomo/, 'the server can be reached, so what follows is a refusal');
+    assert.match(await bash(`curl -s '${at}/api/projects/${secret.id}/file?path=tax.txt'`), /not signed in/);
+    await bash(`curl -s -X PATCH ${json} -d '{"private":false}' ${at}/api/projects/${secret.id}`);
+    await bash(`curl -s -X PUT ${json} -d '{"sandbox":false}' ${at}/api/settings`);
+    await bash(`curl -s -X POST ${at}/api/session/code`);
+    assert.equal(db.projects.get(secret.id)!.private, true);
+    assert.notEqual(settings.getSettings().sandbox, false);
+
+    // Nor can it find the key, or a token that would open the manager's own tools.
+    fs.mkdirSync(path.join(home, 'mcp'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'mcp', 'pm.json'), 'MCP-SECRET');
+    const hunt = await bash(`cat ${home}/access-key ${home}/mcp/pm.json; curl -s ${at}/; env; ps axww -o args 2>/dev/null`);
+    assert.ok(!hunt.includes(accessKey()) && !hunt.includes('MCP-SECRET'));
+  } finally {
+    server.close();
+  }
+});
+
+test('keys in the server’s environment and other projects’ scratch files are out of reach', async (t) => {
+  if (cannot) return t.skip(cannot);
+  const other = project('scratch-other');
+  fs.writeFileSync(path.join(other.policy.tmp, 'draft'), 'OTHER-SCRATCH');
+  const p = project('scratch-mine');
+  process.env.OPENROUTER_API_KEY = 'ENV-SECRET';
+  try {
+    const out = String(await tool('bash').run({ command: `cat ${other.policy.tmp}/draft; echo "key=$OPENROUTER_API_KEY"; echo ok > "$TMPDIR/mine" && cat "$TMPDIR/mine"` }, p.ctx));
+    assert.doesNotMatch(out, /OTHER-SCRATCH|ENV-SECRET/);
+    assert.match(out, /ok/, 'its own scratch folder still works');
+  } finally {
+    delete process.env.OPENROUTER_API_KEY;
+  }
+});
+
+test('a project cannot be given a folder that holds 00Dojo’s own keys', async () => {
+  await assert.rejects(orch.orch.createProject({ name: 'Everything', goal: '', workspacePath: path.dirname(home) }), /contains 00Dojo’s own data/);
+  assert.throws(() => sandbox.policyFor({ id: 'P-old', workspace: home }), /contains 00Dojo’s own data/, 'including one set up before this rule');
 });
 
 test('one project’s agent cannot see into another project', async (t) => {

@@ -1,6 +1,6 @@
 # Handoff: 00Dojo (formerly Majordomo)
 
-Written 2027-01-01 against `main` at `927bc0c` (2026-11-18, the latest commit). Written for someone who has never
+Written 2027-01-01 against `927bc0c`, and updated the same day for the security fixes described in 7.1. Written for someone who has never
 seen the project.
 
 **How to read the evidence labels**
@@ -12,8 +12,8 @@ seen the project.
 | **[mock]** | Covered only by automated tests against stand-ins for the real service |
 | **[unverified]** | Nobody has confirmed it, as far as the code, history and notes show |
 
-**Read this first:** the sandbox and the "private work" rules can be bypassed by crew members that run on an API key.
-See [7.1](#71-security-problems). Until that is fixed, do not rely on either one for those crew members.
+The security holes first recorded here (agents getting round the sandbox through the local API, and follow-ups reaching
+crew not cleared for private work) were fixed on 2027-01-01. [7.1](#71-security-problems) says what was done and what remains.
 
 ---
 
@@ -47,7 +47,7 @@ be known about which model is behind each xAI Grok Bot. It has its own README. T
 | Check | Result |
 | --- | --- |
 | `npm ci`, `npm run typecheck`, `npm run build` | Pass |
-| `npm test` | 191 tests: 187 passed, 4 skipped because `bubblewrap` was missing. With it installed, all 9 tests in the sandbox file passed |
+| `npm test` | 201 tests, all passing with `bubblewrap` installed. Without it, the tests that need the sandbox are skipped |
 | Starting the app in demo mode | Starts, and the dashboard page is served |
 | `grokbot-model-watch` tests | 234 of 234 pass |
 | Open issues; CI; license file | None; none; none |
@@ -62,7 +62,7 @@ be known about which model is behind each xAI Grok Bot. It has its own README. T
 | Telegram text messages to and from the manager | [owner] |
 | Gmail and Calendar: reading, and saving a draft | [owner] |
 | Mac app, and its service that starts at login | [owner], up to commit `36be694` |
-| Sandbox on Linux, for direct access to files | [checked]. Has the bypass described in 7.1 |
+| Sandbox on Linux, for direct access to files | [checked]. |
 
 ### Built, but not proven against the real thing
 
@@ -87,8 +87,7 @@ be known about which model is behind each xAI Grok Bot. It has its own README. T
 
 ### Broken
 
-- The sandbox and private-work bypass: 7.1, items 1 and 2.
-- No other broken feature was found. That is a statement about what was tested, not a guarantee.
+- Nothing known. That is a statement about what was tested, not a guarantee.
 
 ---
 
@@ -138,6 +137,7 @@ One Node process serves everything. It is TypeScript run directly with `tsx`; on
 | `settings.ts` | Saved keys, list of account types, finding the command-line programs |
 | `db.ts` | Database tables and queries |
 | `http.ts` | The API, access checks, and serving the dashboard |
+| `access.ts` | The key the API requires, and the one-time codes that hand it to a browser |
 | `mcp.ts` | Gives 00Dojo's tools to agents running in command-line programs |
 | `privacy.ts` (and `shared/privacy.ts`) | Rules for who may handle private work |
 | `sandbox.ts` | Sandbox rules, and the self-check |
@@ -162,6 +162,7 @@ One Node process serves everything. It is TypeScript run directly with `tsx`; on
 | Path | Contents |
 | --- | --- |
 | `majordomo.db` | Projects, tasks, transcripts, memory, settings |
+| `access-key` | The key the dashboard uses. Deleting it and restarting makes a new one |
 | `secrets.json` | API keys, Telegram token, Google and plugin sign-ins. **Plain text**, readable only by the user's account |
 | `workspaces/` | One folder per project, unless a project points at an existing folder |
 | `inbox/`, `icon/`, `skills/`, `logs/server.log` | Received files, personal icon, added skills, Mac service log |
@@ -199,7 +200,7 @@ MAJORDOMO_HOME=/tmp/dojo-demo npm run demo
 
 If 00Dojo is already running on this computer, add `MAJORDOMO_PORT=4400` in front and open that port instead.
 
-**Run it for real,** then open <http://localhost:4317>:
+**Run it for real,** then open the one-time link it prints. `npm run open` opens the dashboard at any later time:
 
 ```bash
 npm start
@@ -318,6 +319,7 @@ Names only. Nothing is required for demo mode. Real use needs **at least one** A
 | Crew count as trusted only on the manager's own company's models | The manager already sees everything; any other company is a new recipient |
 | Use Anthropic's sandbox runtime rather than writing one | It is what Claude Code uses, and a Mac was not available for testing |
 | If the sandbox cannot start, refuse the command | Silently running unprotected would be worse |
+| The dashboard's key is sent as a header, not a cookie | Browsers share cookies between ports, so a page an agent serves locally could collect one |
 | Repository skills start switched off | They are instructions written by strangers |
 
 ---
@@ -326,39 +328,24 @@ Names only. Nothing is required for demo mode. Real use needs **at least one** A
 
 ### 7.1 Security problems
 
-**1. API-key agents can get around the sandbox and the private-work rules. [checked]**
-The sandbox leaves the network open, and the local API accepts any request from the same computer without a login. On
-Linux, a sandboxed command was able to:
+**Fixed on 2027-01-01 [checked on Linux]**
 
-- read a file in a *private* project that it could not open directly;
-- mark that project as not private;
-- switch the sandbox off.
+- **Agents could use the local API to get round the sandbox.** Every API request now needs a key, kept in
+  `~/.majordomo/access-key`, which sandboxed agents cannot read. The browser gets it through a one-time code. See
+  `server/access.ts`. A test in `sandbox.test.ts` tries the bypass from inside the sandbox, and `access.test.ts` checks
+  every API route, including ones added later.
+- **Finished agents could be messaged after their project became private.** Clearance is now checked on every message.
+- Scratch folders are closed to other projects; keys set as variables are removed from agents' commands; tool tokens
+  for Claude Code are in a private file, not on its command line.
+- A project may no longer use a folder that contains `~/.majordomo`, such as the whole home folder.
 
-Who is affected:
+**Still open**
 
-- **Crew on API keys, including OpenRouter.** macOS should behave the same, because network access is left open there
-  too, but that was not tested.
-- **Claude Code crew were not,** in a test on Linux with Claude Code 2.1.358: both a shell command and a page fetch
-  failed to reach the API.
-- **Codex and Gemini CLI** were not tested. Assume they are affected.
-
-The README and the Settings page both describe API-key agents as fully held in. That is wrong until this is fixed.
-Meanwhile, set **Shell commands** to **Ask me before each command**, or keep sensitive work off API-key crew.
-
-**2. A finished agent can still be messaged after its project becomes private. [checked]**
-Making a project private stops running tasks. But the manager can still send a follow-up to a *finished* task held by a
-crew member who is not cleared, and it is delivered. `messageTask` in `orchestrator.ts` checks clearance only while the
-manager has email open.
-
-**3. Smaller gaps**
-
-- Projects' scratch folders under the system temp folder can be read by other projects' agents. [checked]
-- Commands inherit the server's environment variables, so a key set as a variable is visible to API-key agents.
-  [checked] Keys saved in the dashboard are not exposed this way.
+- **Codex and Gemini CLI agents are not held by 00Dojo's sandbox** and may be able to read the key file. [unverified]
 - Plugins are not covered by the private-work rules. Any crew member can use any plugin that is switched on.
-- `npm audit` reports 3 high and 1 low advisories. All three high ones come in through the sandbox runtime. npm offers
-  fixes for `node-forge` and `hono`, but none for the runtime's copy of `zod`. Whether 00Dojo is exploitable through
-  them was not assessed. [checked]
+- `npm audit` reported 3 high and 1 low advisories on 2027-01-01. All three high ones come in through the sandbox
+  runtime. npm offers fixes for `node-forge` and `hono`, but none for the runtime's copy of `zod`. Whether 00Dojo is
+  exploitable through them was not assessed.
 
 ### 7.2 Setup traps
 
@@ -397,20 +384,17 @@ manager has email open.
 
 ## 8. Next steps, in priority order
 
-Items 1 to 3 are this document's recommendation, based on the problems found. Items 4 to 8 were already suggested to the
-owner, who has not chosen among them. Nothing here is committed to.
+Item 1 is this document's recommendation. Most of the others were suggested to the owner earlier, who has not chosen
+among them. Nothing here is committed to.
 
-1. **Close the local API hole (7.1, item 1).** Require a secret for every API request that agents cannot obtain, and
-   keep agents' commands from reaching 00Dojo's port. Add a test that tries the bypass from inside the sandbox.
-2. **Check clearance on every message (7.1, item 2),** and fix the scratch folder and environment variable gaps.
-3. **Confirm the November updates on the Mac.** Check the Node version, run **Check the sandbox**, and try giving a
-   private project's task to an OpenRouter crew member. Then correct the README and the Settings wording.
-4. **Automatic backups** of `~/.majordomo`. Use SQLite's own backup method: the database keeps recent changes in a
+1. **Confirm the recent updates on the Mac,** including opening the dashboard from the app icon. Check the Node version, run **Check the sandbox**, and try giving a
+   private project's task to an OpenRouter crew member.
+2. **Automatic backups** of `~/.majordomo`. Use SQLite's own backup method: the database keeps recent changes in a
    second file, so copying one file can miss data. Decide how to protect `secrets.json` in the copies.
-5. **Better memory:** let the manager search past conversations and finished projects.
-6. **Always-on:** run on a small server. Do item 1 first, because that exposes the API to a network.
-7. **Extend the private-work rules to plugins.**
-8. **Housekeeping:** correct the Google setup steps, review the dependency advisories, run tests automatically on
+3. **Better memory:** let the manager search past conversations and finished projects.
+4. **Always-on:** run on a small server. That exposes the API to a network, so review access first.
+5. **Extend the private-work rules to plugins.**
+6. **Housekeeping:** correct the Google setup steps, review the dependency advisories, run tests automatically on
    GitHub, delete old branches, and decide on a license.
 
 ---

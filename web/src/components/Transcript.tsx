@@ -1,3 +1,4 @@
+import { withKey } from '../session.ts';
 import {
   AlertTriangle,
   Bell,
@@ -271,7 +272,7 @@ function attachmentNoun(list: Attachment[]): string {
 /** Files that came with a message: pictures as thumbnails, everything else as a download chip. */
 function Attachments({ list }: { list: Attachment[] }) {
   // The saved copy's file name is all the dashboard needs; the folder it sits in is the server's business.
-  const href = (a: Attachment) => `/api/inbox/${encodeURIComponent(a.path.split(/[\\/]/).pop() ?? '')}`;
+  const href = (a: Attachment) => withKey(`/api/inbox/${encodeURIComponent(a.path.split(/[\\/]/).pop() ?? '')}`);
   const pictures = list.filter((a) => a.mime.startsWith('image/') && a.image);
   const files = list.filter((a) => !pictures.includes(a));
   return (

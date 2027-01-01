@@ -6,7 +6,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { Host, ToolCtx } from '../tools/tool.ts';
-import { tempHome } from './helpers.ts';
+import { dashboard, tempHome } from './helpers.ts';
 
 // Plugin tools for the whole crew: found in other tools' settings, run by 00Dojo, used by any agent.
 
@@ -68,7 +68,7 @@ const ctx = (): ToolCtx => ({ agentId: 'T-x', cwd: home, signal: new AbortContro
 before(async () => {
   plugins = await import('../plugins.ts');
   client = await import('../mcp-client.ts');
-  app = (await import('../http.ts')).app;
+  app = await dashboard();
   orch = await import('../orchestrator.ts');
 });
 after(() => plugins.closeAllPlugins());
@@ -272,7 +272,10 @@ test('Claude Code workers use plugins only through 00Dojo; Gemini workers get th
   const claude = cli.cliArgs({ ...base, runtime: 'claude-code' });
   assert.ok(claude.includes('--strict-mcp-config'), 'its own copies of the plugins are not loaded beside 00Dojo’s');
   assert.match(claude[claude.indexOf('--allowedTools') + 1]!, /mcp__majordomo/);
-  assert.match(claude[claude.indexOf('--mcp-config') + 1]!, /mcp\/worker\/T-7/);
+  const config = claude[claude.indexOf('--mcp-config') + 1]!;
+  assert.match(fs.readFileSync(config, 'utf8'), /mcp\/worker\/T-7/);
+  assert.equal(fs.statSync(config).mode & 0o077, 0, 'only the user can read it');
+  assert.ok(!claude.join(' ').includes('tok'), 'the token is not on the command line, where other programs could see it');
 
   const gem = cli.cliCommand({ ...base, runtime: 'gemini-cli' });
   assert.equal(gem.args[gem.args.indexOf('--allowed-mcp-server-names') + 1], 'majordomo');

@@ -118,6 +118,23 @@ test('clicking the app opens the dashboard in its own window when 00Dojo is runn
   assert.ok(calls.includes(`open [-na] [${home}/Applications/Google Chrome.app] [--args] [--app=http://localhost:4317]`), calls);
 });
 
+test('the app signs the browser in with a one-time code, and keeps the key off every command line', () => {
+  const { home, p } = sandbox();
+  const s = stubs(home, 'true');
+  const heard = path.join(home, 'curl-input');
+  fs.writeFileSync(
+    path.join(s.bin, 'curl'),
+    `#!/bin/bash\nif [[ "$*" == *session/code* ]]; then printf 'curl %s\\n' "$*" >> "${home}/calls.log"; cat > "${heard}"; printf 'one-time_CODE'; else echo majordomo; fi\n`,
+    { mode: 0o755 },
+  );
+  fs.mkdirSync(path.dirname(p.key), { recursive: true });
+  fs.writeFileSync(p.key, 'THE-LASTING-KEY\n');
+  assert.equal(runLauncher(p, home, s.bin).status, 0);
+  assert.ok(s.read().trim().endsWith('open [http://localhost:4317/#code=one-time_CODE]'), s.read());
+  assert.ok(!s.read().includes('THE-LASTING-KEY'));
+  assert.equal(fs.readFileSync(heard, 'utf8').trim(), 'header = "X-Dojo-Key: THE-LASTING-KEY"');
+});
+
 test('without a Chromium browser the dashboard opens in the default browser', () => {
   const { home, p } = sandbox();
   const s = stubs(home, 'true');

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { before, test } from 'node:test';
-import { tempHome } from './helpers.ts';
+import { dashboard, tempHome } from './helpers.ts';
 
 // A pretend home folder and PATH, so the test controls exactly which programs exist.
 tempHome();
@@ -26,7 +26,7 @@ const check = async () =>
 
 before(async () => {
   settings = await import('../settings.ts');
-  app = (await import('../http.ts')).app;
+  app = await dashboard();
 });
 
 test('another program that answers to `claude` is not mistaken for Claude Code', async () => {

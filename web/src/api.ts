@@ -1,9 +1,11 @@
 import type { SandboxCheck, AgentEvent, AlertSettings, AppState, PluginServer, Skill, SkillRepo, TrendingState, FileEntry, GoogleStatus, ModelOption, Project, RuntimeId, Settings, TelegramStatus, VoiceSettings } from '../../shared/types.ts';
 
+import { keyHeader } from './session.ts';
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
-    headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: { ...keyHeader(), ...(init?.body ? { 'Content-Type': 'application/json' } : {}) },
   });
   const text = await res.text();
   let json: any = null;
@@ -92,6 +94,7 @@ export const api = {
 
   saveGoogleClient: (clientId: string, clientSecret: string) =>
     request<GoogleStatus>('/api/google', { method: 'PUT', body: JSON.stringify({ clientId, clientSecret }) }),
+  connectGoogle: () => post<{ url: string }>('/api/google/connect'),
   disconnectGoogle: (forget: boolean) => request<GoogleStatus>(`/api/google${forget ? '?forget=1' : ''}`, { method: 'DELETE' }),
 
   forget: (id: string) => request(`/api/memory/${id}`, { method: 'DELETE' }),
