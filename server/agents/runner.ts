@@ -1,12 +1,12 @@
 import type { SandboxPolicy } from '../sandbox.ts';
 import type { Attachment, Effort, RuntimeId } from '../../shared/types.ts';
 import { emit, emitDelta } from '../bus.ts';
-import { kvDelete, kvGet, kvSet, messages } from '../db.ts';
+import { events, kvDelete, kvGet, kvSet, messages } from '../db.ts';
 import { costOf, describeError, getProvider } from '../llm/index.ts';
 import { textOf, type Msg, type Part, type Usage } from '../llm/types.ts';
 import { getSettings, runtimeDef } from '../settings.ts';
 import { ToolError, toolDef, type Host, type Tool } from '../tools/tool.ts';
-import { runCliTurn, usageMinus } from './cli.ts';
+import { runCliTurn, SessionLost, usageMinus } from './cli.ts';
 import { COMPACT_PROMPT } from './prompts.ts';
 
 export interface InboxItem {
@@ -67,6 +67,19 @@ export interface RunnerHooks {
 }
 
 const MAX_ROUNDS = 150;
+
+const clipped = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)} […]` : s);
+
+/** What was said before, for an agent whose conversation is gone: how it began, then the latest exchanges. */
+function recap(id: string, newest: number): string {
+  const said = events.list(id, { limit: 2000 }).filter((e) => (e.type === 'user' || e.type === 'text') && e.data?.text && !e.data.sub);
+  // The messages being delivered now are already on the record; they follow in full.
+  for (let i = said.length - 1, left = newest; i >= 0 && left > 0; i--) if (said[i]!.type === 'user') said.splice(i, 1), left--;
+  if (!said.length) return '';
+  const line = (e: (typeof said)[number], max: number) => `${e.type === 'text' ? 'You' : e.data.from === 'user' ? 'User' : e.data.from === 'manager' ? 'Manager' : 'System'}: ${clipped(e.data.text, max)}`;
+  const [first, ...rest] = said;
+  return `<earlier_conversation>\nYour earlier conversation has expired. This is a shortened record of it, for reference; do not act on it again.\n\n${[line(first!, 6000), ...rest.slice(-12).map((e) => line(e, 1500))].join('\n\n')}\n</earlier_conversation>\n\n`;
+}
 
 /**
  * Runs agents. Every agent — the PM and each worker — is the same thing here: an inbox, a
@@ -161,7 +174,7 @@ export class Runner {
     const sameRuntime = kvGet<string | null>(`session-rt:${spec.id}`, null) === spec.runtime;
     const session = sameRuntime ? kvGet<string | null>(`session:${spec.id}`, null) : null;
     const body = items.map((i) => i.text).join('\n\n');
-    const result = await runCliTurn({
+    const attempt = (session: string | null, body: string) => runCliTurn({
       agentId: spec.id,
       runtime: spec.runtime,
       model: spec.model,
@@ -181,6 +194,16 @@ export class Runner {
       },
       signal,
     });
+    let result: Awaited<ReturnType<typeof attempt>>;
+    try {
+      result = await attempt(session, body);
+    } catch (err) {
+      if (!(err instanceof SessionLost)) throw err;
+      // Start a new conversation, caught up from 00Dojo's own record of the old one.
+      kvDelete(`session:${spec.id}`);
+      emit(spec.id, 'notice', { text: 'The earlier conversation had expired, so this continues in a new one.' });
+      result = await attempt(null, `${recap(spec.id, items.length)}${body}`);
+    }
     if (result.session) {
       kvSet(`session:${spec.id}`, result.session);
       kvSet(`session-rt:${spec.id}`, spec.runtime);

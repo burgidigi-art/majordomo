@@ -73,7 +73,8 @@ be known about which model is behind each xAI Grok Bot. It has its own README. T
 | The manager running on Codex or Gemini CLI | [unverified]. Labelled experimental in the app |
 | Telegram voice notes, photos, files and sending files back | [mock] |
 | Dictation, voice mode, skills, plugin tools and plugin sign-in, GitHub trending, Mac notifications | Tests exist. No record here of a real-world trial: they were built in a separate conversation whose notes were not available |
-| Private work (`2267eb4`) and the sandbox (`927bc0c`) **on a Mac** | [unverified]. Merged on 2026-11-18. The owner was given steps to update and check, and no result was reported |
+| Sandbox on a Mac | [owner] The built-in check passed in full on 2026-12-31. The API lock has not been tried by a crew member there yet |
+| Private work (`2267eb4`) on a Mac | [unverified] |
 
 ### Half-done or missing
 
@@ -360,6 +361,8 @@ Names only. Nothing is required for demo mode. Real use needs **at least one** A
 ### 7.3 Behaviour to expect
 
 - A restart marks running tasks **interrupted**. They can be retried but do not resume by themselves.
+- Claude Code deletes old conversations by itself. When one is gone, 00Dojo starts a new one from a short recap of its own
+  record (`recap` in `runner.ts`).
 - Moving the manager between a subscription and an API key starts a new conversation. Projects and memory remain.
 - Claude Code crew can reach only a fixed list of package and code sites from the shell (`COMMAND_HOSTS` in
   `sandbox.ts`).

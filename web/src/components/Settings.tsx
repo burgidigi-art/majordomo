@@ -1048,7 +1048,7 @@ export function Settings({ section }: { section?: string }) {
             <div className="hint">
               {draft.approvalMode === 'auto'
                 ? draft.sandbox !== false
-                  ? 'Agents on an API key run shell commands without asking. The sandbox below keeps those commands to the project folder.'
+                  ? 'Agents on an API key run shell commands without asking. The sandbox above keeps those commands to the project folder.'
                   : 'Agents on an API key run shell commands freely. File edits are limited to the project workspace, but with the sandbox off a shell command can reach anything your user account can — switch the sandbox on, or use “ask”.'
                 : 'Agents on an API key pause and show you each shell command first. CLI agents (Claude Code, Codex, Gemini CLI) cannot ask through this dashboard, so in this mode they are limited to reading and editing files.'}
             </div>

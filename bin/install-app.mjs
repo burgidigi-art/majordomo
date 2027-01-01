@@ -21,9 +21,11 @@ try {
   // rather than leave the background service to start without them.
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   if (!remove && dependenciesOutOfDate(root)) {
-    console.log('\n  This version needs packages that are not installed yet. Running npm install…\n');
-    const installed = spawnSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit' });
-    if (installed.status !== 0) throw new Error('npm install did not finish. Fix what it reported above, then run this again.');
+    console.log('\n  This version needs packages that are not installed yet. Fetching them…\n');
+    // `ci` installs exactly what package-lock.json lists and never rewrites it. `npm install` can, and the
+    // changed file then blocks the next `git pull`.
+    const installed = spawnSync('npm', ['ci', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit' });
+    if (installed.status !== 0) throw new Error('Fetching the packages did not finish. Fix what it reported above, then run this again.');
   }
   if (picture && !remove) {
     const saved = setIcon(picture);

@@ -41,6 +41,10 @@ export interface CliTurn {
   signal: AbortSignal;
 }
 
+/** The CLI no longer has the conversation it was asked to continue. Claude Code deletes old ones by itself. */
+export class SessionLost extends Error {}
+const LOST = /No conversation found with session ID/i;
+
 export interface CliResult {
   text: string;
   session: string | null;
@@ -213,7 +217,9 @@ const claude: Driver = {
         if (typeof line.total_cost_usd === 'number') s.costUsd = line.total_cost_usd;
         if (typeof line.result === 'string' && line.result.trim()) s.text = line.result;
         if (line.is_error || (line.subtype && line.subtype !== 'success')) {
-          s.error = typeof line.result === 'string' && line.result ? line.result : `Claude Code stopped: ${line.subtype}`;
+          // The reason, when there is one, is in the result or in a list of errors beside it.
+          const why = Array.isArray(line.errors) ? line.errors.map(stringify).join('\n') : '';
+          s.error = typeof line.result === 'string' && line.result ? line.result : why || `Claude Code stopped: ${line.subtype}`;
         }
         break;
       }
@@ -503,6 +509,7 @@ export function runCliTurn(turn: CliTurn): Promise<CliResult> {
     child.on('close', (code) => {
       turn.signal.removeEventListener('abort', kill);
       if (turn.signal.aborted) return reject(new Error('aborted'));
+      if (turn.session && !state.text && LOST.test(`${state.error ?? ''}\n${stderr}`)) return reject(new SessionLost('That conversation no longer exists.'));
       if (state.error) return reject(new Error(state.error));
       if (code !== 0 && !state.text) {
         const detail = (stderr || stray).trim().split('\n').slice(-6).join('\n');
